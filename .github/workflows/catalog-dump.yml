@@ -35,21 +35,19 @@ jobs:
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The categories and their ids are cmd/tcgdumper/nightly.go's; the
+      # options above repeat its names for the menu, and a test keeps them so.
       - id: select
         env:
           SELECTED: ${{ inputs.category || 'all' }}
         run: |
-          categories='[
-            {"name": "magic", "category": 1},
-            {"name": "lorcana", "category": 71},
-            {"name": "riftbound", "category": 89},
-            {"name": "onepiece", "category": 68},
-            {"name": "yugioh", "category": 2},
-            {"name": "fleshandblood", "category": 62},
-            {"name": "pokemon", "category": 3},
-            {"name": "gundam", "category": 86},
-            {"name": "palworld", "category": 91}
-          ]'
+          categories=$(go run ./cmd/tcgdumper -nightly)
           if [ "$SELECTED" = all ]; then
             selection=$(jq -c . <<< "$categories")
           else

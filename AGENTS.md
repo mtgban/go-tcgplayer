@@ -49,7 +49,8 @@ tcgplayer.go            the whole client: auth transport, the envelope, the
                         tables, and the dump format types
 tcgplayer_test.go       the client's tests: endpoints against httptest,
                         and the dump helpers
-cmd/tcgdumper/          the dump program and its end-to-end tests
+cmd/tcgdumper/          the dump program, the nightly category list, and
+                        their end-to-end tests
 .revive.toml            the lint rules, shared with go-mtgban
 .github/workflows/ci.yml            gofmt, vet, revive, staticcheck, govulncheck, build, test
 .github/workflows/catalog-dump.yml  the nightly dump and its B2 upload
@@ -214,7 +215,11 @@ and why it was wrong before, in prose, without bullet lists.
 ## The dump, and who reads it
 
 `catalog-dump.yml` runs at 05:00 UTC and writes one file per category to
-`b2://mtgban-datastore/<name>/tcgplayer-catalog.json.xz`. Categories run one
+`b2://mtgban-datastore/<name>/tcgplayer-catalog.json.xz`. The categories and
+their ids live in `cmd/tcgdumper/nightly.go`, which the workflow reads through
+`tcgdumper -nightly`; adding one there also means adding its name to the
+workflow's dispatch options, and `TestDispatchMenuNamesTheNightlyCategories`
+fails until both agree. Categories run one
 at a time (`max-parallel: 1`) to keep the request rate down, and
 `fail-fast: false` so one category's failure does not cancel the rest. A
 failed dump uploads nothing, which leaves the previous good file in place.
