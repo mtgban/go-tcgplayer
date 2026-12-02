@@ -223,6 +223,9 @@ fails until both agree. Categories run one
 at a time (`max-parallel: 1`) to keep the request rate down, and
 `fail-fast: false` so one category's failure does not cancel the rest. A
 failed dump uploads nothing, which leaves the previous good file in place.
+After a full night the `publish` job starts datastore-gen's `publish.yml`
+with the `DATASTORE_GEN_DISPATCH_TOKEN` secret, so its build follows the dump
+rather than racing it on a cron; without the secret the job only warns.
 
 `datastore-gen` builds every game datastore from these files, `go-mtgban`
 prices against the same catalog, and `mtgban-website` reads the dump for
