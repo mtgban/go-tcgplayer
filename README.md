@@ -162,6 +162,8 @@ Flags:
 - `-pub` / `-pri` (string) - TCGplayer public/private keys; fall back to the `TCGPLAYER_PUBLIC_KEY` / `TCGPLAYER_PRIVATE_KEY` environment variables
 - `-p` / `-pretty` - indent the JSON output (default is a single line)
 - `-nightly` - print the categories `catalog-dump.yml` dumps every night, as its matrix, and exit
+- `-previous` (path) - an earlier dump to compare with: the run fails when more than `-max-shrink` (default 0.01) of its products or groups are missing
+- `-summary` (path) - append a markdown table of the counts, and what changed against `-previous`, to this file
 
 ### Reading a dump
 

@@ -311,6 +311,9 @@ names its skus carry, ordered as the dump lists the category's printings.
 | `-thread` | worker count, default 8 |
 | `-p` / `-pretty` | indent the output; default is one line |
 | `-nightly` | print the categories dumped nightly as the workflow matrix (`name`, `category`) and exit; needs no keys |
+| `-previous` | an earlier dump of the category, for the shrink check (§8) |
+| `-max-shrink` | the fraction of the previous dump's products, and of its groups, allowed to be missing; default 0.01 |
+| `-summary` | a file to append a markdown table of the dump's counts to, and against `-previous` what was added and removed |
 
 ### 7.2 What a dump run does
 
@@ -346,6 +349,14 @@ them are checked before the first byte of JSON is written.
   would let a duplicate stand in for the product it pushed out.
 - **The category exists.** An id serving no category stops the run rather
   than panicking on an empty slice.
+- **The dump has not shrunk.** Given `-previous`, no more than `-max-shrink`
+  of that dump's product ids, nor of its group ids, may be missing. Every
+  other check measures the catalog against counts the API gave during the
+  same run, so an API serving a fraction of the catalog, counts and pages
+  alike, passes them; only an earlier dump can see it. Ids are counted, not
+  totals, so products swapped for others do not pass for a steady count. The
+  catalog does drop products: Pokémon lost 32 of 33,136 in one night in
+  November 2026, and no night that week lost a group.
 - **There is a worker.** A `-thread` below one is refused; no worker would
   take a page and the run would hang.
 
