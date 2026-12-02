@@ -106,9 +106,8 @@ type BaseResponse struct {
 
 `Client.Get(ctx, link)` performs an authenticated GET and returns the
 envelope with `Results` left raw for the caller to decode. It returns an
-error on **any** non-2xx — an earlier version returned a failed response as
-success whenever the envelope's `errors` array was empty, which callers read
-as an empty result set.
+error on **any** non-2xx, including one whose envelope carries an empty
+`errors` array, so a failed call never reads as an empty result set.
 
 ### 3.1 Single-call listings
 

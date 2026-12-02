@@ -58,9 +58,10 @@ func main() {
 
 1. waits on a rate limiter,
 2. ensures a valid bearer token (refreshing if missing/near expiry),
-3. sets `Authorization: Bearer <token>` on each request.
+3. sets `Authorization: Bearer <token>` on each request,
+4. on a 401, replaces the token and sends the request once more, since the server can stop accepting a token before it expires, as after a key rotation. A second 401 is the answer.
 
-Tokens are fetched from TCGplayer's `/token` endpoint using `grant_type=client_credentials`. Token acquisition is synchronized so bursts don't stampede the token endpoint.
+Tokens are fetched from TCGplayer's `/token` endpoint using `grant_type=client_credentials`. Concurrent callers share one fetch, so bursts don't stampede the token endpoint, and a caller that gives up does not fail the fetch the others are waiting on.
 
 ---
 
