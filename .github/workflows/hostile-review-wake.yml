@@ -1,4 +1,4 @@
-# Org or repo workflow: wake Grok Bot hostile review on PR activity.
+# Org or repo workflow: wake BanReviewer's hostile review on PR activity.
 # Secrets (repo or org):
 #   HOSTILE_REVIEW_WEBHOOK_URL  - from the "Hostile review via webhook" routine panel
 #   HOSTILE_REVIEW_WEBHOOK_KEY  - sender key from the same panel

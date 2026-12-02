@@ -54,6 +54,7 @@ cmd/tcgdumper/          the dump program, the nightly category list, and
 .revive.toml            the lint rules, shared with go-mtgban
 .github/workflows/ci.yml            gofmt, vet, revive, staticcheck, govulncheck, build, test
 .github/workflows/catalog-dump.yml  the nightly dump and its B2 upload
+.github/workflows/hostile-review-wake.yml  wakes BanReviewer on pull requests
 .github/dependabot.yml              weekly action and Go module updates
 ```
 
@@ -70,6 +71,7 @@ between the two.
 ## Build, test, format, lint
 
 ```sh
+export GOTOOLCHAIN=$(awk '/^toolchain/ {print $2}' go.mod)
 gofmt -s -l .                                   # must print nothing
 go vet ./...
 go run github.com/mgechev/revive@v1.17.1 -set_exit_status -config .revive.toml ./...
@@ -79,15 +81,18 @@ go build ./...
 go test -race ./...
 ```
 
-That is exactly what `ci.yml` runs on every push and pull request. Run all
-of it before committing; the lint rules are the set go-mtgban holds itself
-to, so a habit picked up in one repo reads the same in the other. That
-includes no `reflect`: compare with `slices`/`maps` or a comparison written
-for the type.
+That is exactly what `ci.yml` runs on every push and pull request, under the
+toolchain `go.mod` names. The `GOTOOLCHAIN` line makes a local run match:
+left at its default, a newer Go on the machine wins over the `toolchain`
+line, and govulncheck then reports that release's standard library, which CI
+never builds with. Run all of it before committing; the lint rules are the
+set go-mtgban holds itself to, so a habit picked up in one repo reads the
+same in the other. That includes no `reflect`: compare with `slices`/`maps`
+or a comparison written for the type.
 
 ## How the client works
 
-Three things happen to every request, in `authTransport.RoundTrip`:
+Four things happen to every request, in `authTransport.RoundTrip`:
 
 1. **The rate limiter.** 80 requests a second, burst 20. Set high
    deliberately — the ceiling is never reached in practice, because the
@@ -197,7 +202,7 @@ weeks later they held 264 and 422 products.
 - **staticcheck can only read the Go releases it was built to read.** Run
   under a newer Go than its release supports, it fails on every
   standard-library import with "export data version N is greater than
-  maximum supported version". `2026.2.1` reads 1.26 and 1.27. CI follows
+  maximum supported version". `2026.2.2` reads 1.26 and 1.27. CI follows
   `go.mod` — `setup-go` reads `go-version-file` and runs its `toolchain`
   line, go1.26.11 — so when a local run fails that way and nothing else does,
   the pin needs a newer release; the code is fine.
