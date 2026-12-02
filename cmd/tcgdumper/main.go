@@ -24,7 +24,16 @@ func run() int {
 	var prettyOpt bool
 	flag.BoolVar(&prettyOpt, "pretty", false, "indent the JSON output")
 	flag.BoolVar(&prettyOpt, "p", false, "indent the JSON output (shorthand)")
+	nightlyOpt := flag.Bool("nightly", false, "print the categories dumped nightly, as the workflow matrix, and exit")
 	flag.Parse()
+
+	if *nightlyOpt {
+		if err := json.NewEncoder(os.Stdout).Encode(nightly); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
 
 	pubKey, priKey := *tcgPublicKeyOpt, *tcgPrivateKeyOpt
 	if pubKey == "" {

@@ -311,6 +311,7 @@ names its skus carry, ordered as the dump lists the category's printings.
 | `-pub` / `-pri` | keys; fall back to `TCGPLAYER_PUBLIC_KEY` / `TCGPLAYER_PRIVATE_KEY` |
 | `-thread` | worker count, default 8 |
 | `-p` / `-pretty` | indent the output; default is one line |
+| `-nightly` | print the categories dumped nightly as the workflow matrix (`name`, `category`) and exit; needs no keys |
 
 ### 7.2 What a dump run does
 
