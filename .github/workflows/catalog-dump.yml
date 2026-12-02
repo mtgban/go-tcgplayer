@@ -105,3 +105,26 @@ jobs:
         run: |
           pipx install b2
           b2 file upload mtgban-datastore tcgplayer-catalog.json.xz ${{ matrix.name }}/tcgplayer-catalog.json.xz
+
+  # datastore-gen builds from these files, so a full night starts its publish
+  # rather than leaving the two to separate crons GitHub can start hours late
+  # in either order. It runs even when a category failed: that category keeps
+  # its previous file, which is what datastore-gen would have built on anyway.
+  # A single-category dump starts nothing, since datastore-gen may not build
+  # that game.
+  publish:
+    needs: [select, dump]
+    if: ${{ !cancelled() && needs.select.result == 'success' && (inputs.category || 'all') == 'all' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Start datastore-gen's publish
+        env:
+          # A fine-grained token with Actions read and write on datastore-gen
+          GH_TOKEN: ${{ secrets.DATASTORE_GEN_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::DATASTORE_GEN_DISPATCH_TOKEN is not set, so datastore-gen publishes on its own schedule"
+            exit 0
+          fi
+          gh workflow run publish.yml --repo mtgban/datastore-gen --ref master
