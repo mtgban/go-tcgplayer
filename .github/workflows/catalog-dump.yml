@@ -22,6 +22,10 @@ on:
           - pokemon
           - gundam
           - palworld
+      allow-shrink:
+        description: Write the dump even when it lost more than 1% of the previous one's products or groups
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -77,11 +81,39 @@ jobs:
       - name: Build tcgdumper
         run: go build ./cmd/tcgdumper
 
+      # The dump is checked against the file datastore-gen last read. A
+      # category with no file yet has nothing to compare with; a listing or
+      # download that fails fails the run rather than skip the check.
+      - name: Fetch the previous ${{ matrix.name }} dump
+        env:
+          B2_APPLICATION_KEY_ID: ${{ secrets.B2_APPLICATION_KEY_ID_DATASTORE }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY_DATASTORE }}
+          OBJECT: ${{ matrix.name }}/tcgplayer-catalog.json.xz
+        run: |
+          pipx install b2
+          listing=$(b2 ls --json "b2://mtgban-datastore/${OBJECT%/*}/")
+          # Captured rather than tested, so a listing jq cannot parse fails
+          # the step instead of reading as a missing file
+          found=$(jq -s --arg f "$OBJECT" '[.. | objects | select(.fileName? == $f)] | length > 0' <<< "$listing")
+          if [ "$found" != true ]; then
+            echo "::warning::no previous $OBJECT to compare with"
+            exit 0
+          fi
+          b2 file download "b2://mtgban-datastore/$OBJECT" previous.json.xz
+          xz -d previous.json.xz
+
       - name: Dump ${{ matrix.name }} catalog
         env:
           TCGPLAYER_PUBLIC_KEY: ${{ secrets.TCGPLAYER_PUBLIC_KEY }}
           TCGPLAYER_PRIVATE_KEY: ${{ secrets.TCGPLAYER_PRIVATE_KEY }}
-        run: ./tcgdumper -category ${{ matrix.category }} > tcgplayer-catalog.json
+          MAX_SHRINK: ${{ inputs.allow-shrink && '1' || '0.01' }}
+        run: |
+          previous=()
+          if [ -f previous.json ]; then
+            previous=(-previous previous.json)
+          fi
+          ./tcgdumper -category ${{ matrix.category }} -max-shrink "$MAX_SHRINK" \
+            -summary "$GITHUB_STEP_SUMMARY" "${previous[@]}" > tcgplayer-catalog.json
 
       - name: Compress
         run: xz -T0 tcgplayer-catalog.json
@@ -101,7 +133,6 @@ jobs:
           B2_APPLICATION_KEY_ID: ${{ secrets.B2_APPLICATION_KEY_ID_DATASTORE }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY_DATASTORE }}
         run: |
-          pipx install b2
           b2 file upload mtgban-datastore tcgplayer-catalog.json.xz ${{ matrix.name }}/tcgplayer-catalog.json.xz
 
   # datastore-gen builds from these files, so a full night starts its publish

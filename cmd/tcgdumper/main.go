@@ -25,6 +25,9 @@ func run() int {
 	flag.BoolVar(&prettyOpt, "pretty", false, "indent the JSON output")
 	flag.BoolVar(&prettyOpt, "p", false, "indent the JSON output (shorthand)")
 	nightlyOpt := flag.Bool("nightly", false, "print the categories dumped nightly, as the workflow matrix, and exit")
+	previousOpt := flag.String("previous", "", "an earlier dump of the category, to refuse a dump that lost more than -max-shrink of its products or groups")
+	maxShrinkOpt := flag.Float64("max-shrink", 0.01, "the fraction of the previous dump's products, and of its groups, allowed to be missing")
+	summaryOpt := flag.String("summary", "", "a file to append a markdown table of the dump's counts to")
 	flag.Parse()
 
 	if *nightlyOpt {
@@ -51,6 +54,16 @@ func run() int {
 	if *categoryOpt == 0 {
 		fmt.Fprintln(os.Stderr, "Missing category id")
 		return 1
+	}
+
+	var previousGroups, previousProducts map[int]bool
+	if *previousOpt != "" {
+		var err error
+		previousGroups, previousProducts, err = readPrevious(*previousOpt)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 	}
 
 	tcgClient, err := tcgplayer.NewClient(pubKey, priKey)
@@ -217,6 +230,28 @@ func run() int {
 	if err := validateCatalog(groups, products, totalgroups, totalProducts, categoryTotal, failedPages.Load()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+
+	// Every check above measures the catalog against counts the API gave
+	// during this run, so an API serving a fraction of the catalog, counts
+	// and pages alike, passes them all. Only an earlier dump can see that.
+	groupChange := compare(previousGroups, groupIDs(groups))
+	productChange := compare(previousProducts, productIDs(products))
+	if *summaryOpt != "" {
+		if err := writeSummary(*summaryOpt, categories[0].Name, groupChange, productChange, *previousOpt != ""); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
+	if *previousOpt != "" {
+		fmt.Fprintf(os.Stderr, "Against the previous dump: groups +%d -%d, products +%d -%d\n",
+			groupChange.added, groupChange.removed, productChange.added, productChange.removed)
+		for _, err := range []error{groupChange.check("groups", *maxShrinkOpt), productChange.check("products", *maxShrinkOpt)} {
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
 	}
 
 	enc := json.NewEncoder(os.Stdout)

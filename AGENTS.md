@@ -223,6 +223,10 @@ fails until both agree. Categories run one
 at a time (`max-parallel: 1`) to keep the request rate down, and
 `fail-fast: false` so one category's failure does not cancel the rest. A
 failed dump uploads nothing, which leaves the previous good file in place.
+Each job first downloads that previous file and passes it as `-previous`,
+so a dump missing more than 1% of its products or groups fails; when the
+catalog really did drop them, dispatch the workflow with `allow-shrink`.
+Each job's summary shows the counts and what was added and removed.
 After a full night the `publish` job starts datastore-gen's `publish.yml`
 with the `DATASTORE_GEN_DISPATCH_TOKEN` secret, so its build follows the dump
 rather than racing it on a cron; without the secret the job only warns.
