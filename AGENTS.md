@@ -57,7 +57,7 @@ cmd/tcgdumper/          the dump program and its end-to-end tests
 ```
 
 One file holds the library on purpose. It is ~1,200 lines, most of it two
-tables (92 categories, 72 product type vocabularies) and the endpoint
+tables (the categories and their product type vocabularies) and the endpoint
 wrappers, which are near-identical by design — each one counts its ids,
 builds a URL, calls `Get`, and decodes `Results` into its own slice. Resist
 collapsing them into a generic helper: the repetition is what lets a reader
@@ -172,8 +172,8 @@ weeks later they held 264 and 422 products.
 - **Product types are named per game.** There is no platform-wide
   vocabulary. `ProductTypes(category)` answers for a category; the tables
   behind it were read off the platform and each one accounts for its
-  category's whole product count. 20 categories have no entry, and
-  `ProductTypes` falls back to all 36 known names for them — which is not
+  category's whole product count. A category with no entry gets every
+  known name from `ProductTypes` — which is not
   safe, merely loud: the dumper's count check reports the shortfall rather
   than passing off a partial dump.
 - **A category constant is not self-evidently right.** `CategoryCardfightVanguard`

@@ -135,13 +135,12 @@ const (
 	CategoryMagic = iota + 1              // 1
 	CategoryYuGiOh                        // 2
 	…
-	CategoryCyberpunk                     // 92
-	categoryCount                         // 93, one past the last
+	categoryCount                         // one past the last
 )
 ```
 
-**92 categories**, of which one slot (21, "My Little Pony") is blank: the
-platform lists it but serves no groups under it.
+One slot (21, "My Little Pony") is blank: the platform lists it but serves
+no groups under it.
 
 `categoryCount` is unexported and exists so a test can walk every category
 without a list that goes stale as categories are added.
@@ -165,9 +164,9 @@ names. The API publishes **no endpoint listing them**, and the names are
 **per game, not per platform**. A caller must therefore know them, and a
 caller that guesses loses products silently.
 
-`AllProductTypes()` returns all **36** names in use across the platform,
-including some that differ only subtly — `Sealed Product` (six categories)
-is not `Sealed Products` (46).
+`AllProductTypes()` returns every name in use across the platform,
+including some that differ only subtly — `Sealed Product` is not
+`Sealed Products`.
 
 ### 5.2 The per-category vocabulary
 
@@ -176,15 +175,15 @@ func ProductTypes(category int) []string
 func AllProductTypes() []string
 ```
 
-Both return a copy of the package's tables, `productTypesByCategory` (72
-entries) and `allProductTypes`, so a caller editing what it was handed
-changes nothing for the next caller. Each of the 72 entries was read off the platform and **accounts for its
-category's entire product count**: the per-type totals sum exactly to the
-count taken with no filter. The remaining 20 categories are supplies,
+Both return a copy of the package's tables, `productTypesByCategory` and
+`allProductTypes`, so a caller editing what it was handed changes nothing
+for the next caller. Each entry was read off the platform and **accounts for
+its category's entire product count**: the per-type totals sum exactly to the
+count taken with no filter. The categories without one are supplies,
 miniatures and Warhammer lines whose names the catalog and the search facets
 both decline to expose, plus those serving no products at all.
-`ProductTypes` falls back to all 36 names for them, which is loud rather
-than safe — a caller counting its results finds the shortfall.
+`ProductTypes` falls back to every name for them, which is loud rather than
+safe — a caller counting its results finds the shortfall.
 
 A test requires every category to be either in the table or listed in
 `categoriesWithoutProductTypes` with a reason, so naming a category is a
@@ -203,8 +202,8 @@ returns. The suffix form is not cosmetic: Dragon Ball Super, UniVersus,
 Final Fantasy and Star Wars Destiny name their singles after themselves, and
 asking those categories for `Cards` returns zero.
 
-A category with nothing of one kind gets an **empty, non-nil** list: 19
-mapped categories sell no singles, and Epic sells nothing else. Empty and
+A category with nothing of one kind gets an **empty, non-nil** list: the
+supplies and storage categories sell no singles, and Epic sells nothing else. Empty and
 nil mean different things to the product endpoints (§6.1), so the
 difference is the contract, not a detail.
 

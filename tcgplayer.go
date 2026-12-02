@@ -137,6 +137,8 @@ const (
 	CategoryCookieRunBraverse
 	CategoryPalworld
 	CategoryCyberpunk
+	CategoryNaruto
+	CategoryRushOfIkorr
 
 	// categoryCount is one past the last category, so a test can walk
 	// every one of them and notice a category added without the product
@@ -266,6 +268,8 @@ var productTypesByCategory = map[int][]string{
 	CategoryCookieRunBraverse:             {"Cards", "Sealed Products"},
 	CategoryPalworld:                      {"Cards", "Sealed Products"},
 	CategoryCyberpunk:                     {"Cards", "Sealed Products"},
+	CategoryNaruto:                        {"Cards", "Sealed Products"},
+	CategoryRushOfIkorr:                   {"Cards", "Sealed Products"},
 }
 
 // ProductTypes returns the product types the given category files its
