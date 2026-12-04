@@ -1,12 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -139,39 +138,13 @@ func serveCatalog(t *testing.T, byType map[string][]int, categoryTotal, dropFrom
 func runDumperOutput(t *testing.T, args ...string) (int, string, []byte) {
 	t.Helper()
 
-	savedFlags, savedArgs := flag.CommandLine, os.Args
-	t.Cleanup(func() { flag.CommandLine, os.Args = savedFlags, savedArgs })
-	flag.CommandLine = flag.NewFlagSet("tcgdumper", flag.ContinueOnError)
-	os.Args = append([]string{"tcgdumper", "-category", "1", "-thread", "2", "-pub", "k", "-pri", "k"}, args...)
-
-	outFile, err := os.CreateTemp(t.TempDir(), "dump")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer outFile.Close()
-	errFile, err := os.CreateTemp(t.TempDir(), "log")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer errFile.Close()
-	stdout, stderr := os.Stdout, os.Stderr
-	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
-	os.Stdout, os.Stderr = outFile, errFile
-	code := run()
-	os.Stdout, os.Stderr = stdout, stderr
-
-	logged, err := os.ReadFile(errFile.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	dump, err := os.ReadFile(outFile.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code != 0 && len(dump) != 0 {
+	var stdout, stderr bytes.Buffer
+	args = append([]string{"-category", "1", "-thread", "2", "-pub", "k", "-pri", "k"}, args...)
+	code := run(args, &stdout, &stderr)
+	if code != 0 && stdout.Len() != 0 {
 		t.Error("failed dump wrote JSON")
 	}
-	return code, string(logged), dump
+	return code, stderr.String(), stdout.Bytes()
 }
 
 // runDumper runs the program against the stubbed API, returning its exit
@@ -374,5 +347,19 @@ func TestGroupIntegrity(t *testing.T) {
 				t.Fatal("accepted invalid groups")
 			}
 		})
+	}
+}
+
+// -h asks for the usage and gets it, which is not a failure; a flag the
+// program does not have is one.
+func TestFlagErrors(t *testing.T) {
+	for _, tt := range []struct {
+		arg  string
+		code int
+	}{{"-h", 0}, {"-nosuchflag", 2}} {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{tt.arg}, &stdout, &stderr); code != tt.code || !strings.Contains(stderr.String(), "-category") {
+			t.Errorf("run(%s) = %d, want %d with the usage on stderr:\n%s", tt.arg, code, tt.code, stderr.String())
+		}
 	}
 }
