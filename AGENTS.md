@@ -54,6 +54,7 @@ cmd/tcgdumper/          the dump program, the nightly category list, and
 .revive.toml            the lint rules, shared with go-mtgban
 .github/workflows/ci.yml            gofmt, vet, revive, staticcheck, govulncheck, build, test
 .github/workflows/catalog-dump.yml  the nightly dump and its B2 upload
+.github/workflows/catalog-audit.yml the weekly check of every table entry against the live catalog
 .github/workflows/hostile-review-wake.yml  wakes BanReviewer on pull requests
 .github/dependabot.yml              weekly action and Go module updates
 ```
@@ -150,6 +151,9 @@ go build ./cmd/tcgdumper
 ./tcgdumper -category 2 > yugioh.json      # exits non-zero if short
 ./tcgdumper -audit                         # every table entry against the catalog
 ```
+
+A pull request that changes `tcgplayer.go` runs the audit with the
+repository's keys, so a new table entry is measured before it merges.
 
 **Never measure on a stale catalog.** The catalog changes nightly, and a
 count taken last week is confidently wrong. Two categories were left out of
