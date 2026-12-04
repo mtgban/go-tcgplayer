@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -346,6 +347,27 @@ func TestGroupIntegrity(t *testing.T) {
 				t.Fatal("accepted invalid groups")
 			}
 		})
+	}
+}
+
+// A product filed under two types is one id twice, and workers hand pages over
+// in no fixed order, so only a second key keeps the output the same each run.
+func TestSortProducts(t *testing.T) {
+	products := []tcgplayer.Product{
+		{ProductID: 2, ProductType: "Sealed Products"},
+		{ProductID: 1, ProductType: "Cards"},
+		{ProductID: 2, ProductType: "Cards"},
+	}
+	sortProducts(products)
+	want := []tcgplayer.Product{
+		{ProductID: 1, ProductType: "Cards"},
+		{ProductID: 2, ProductType: "Cards"},
+		{ProductID: 2, ProductType: "Sealed Products"},
+	}
+	if !slices.EqualFunc(products, want, func(a, b tcgplayer.Product) bool {
+		return a.ProductID == b.ProductID && a.ProductType == b.ProductType
+	}) {
+		t.Errorf("sortProducts = %+v, want %+v", products, want)
 	}
 }
 

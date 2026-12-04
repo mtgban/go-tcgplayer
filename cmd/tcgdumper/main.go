@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,8 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"sort"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -236,9 +238,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		products = append(products, result)
 	}
 
-	sort.Slice(products, func(i, j int) bool {
-		return products[i].ProductID < products[j].ProductID
-	})
+	sortProducts(products)
 
 	var output tcgplayer.CatalogDump
 	output.Category = categories[0]
@@ -287,6 +287,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintln(stderr, "Dumped", len(products), "products and", len(groups), "groups")
 
 	return 0
+}
+
+// sortProducts orders products by id, and a product filed under two types by
+// type, so the same catalog always writes the same bytes whatever order the
+// workers handed its pages over in
+func sortProducts(products []tcgplayer.Product) {
+	slices.SortFunc(products, func(a, b tcgplayer.Product) int {
+		return cmp.Or(cmp.Compare(a.ProductID, b.ProductID), strings.Compare(a.ProductType, b.ProductType))
+	})
 }
 
 // validateCatalog checks identities as well as counts before any JSON is written.
