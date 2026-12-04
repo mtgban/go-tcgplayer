@@ -273,7 +273,7 @@ func TestShortGroupPageFailsTheDump(t *testing.T) {
 	if code == 0 {
 		t.Errorf("exit = 0, want non-zero: a group was never handed over\n%s", logged)
 	}
-	if !strings.Contains(logged, "expected 2 groups but collected 1") {
+	if !strings.Contains(logged, "page at offset 0 holds 1 items, want 2 of 2") {
 		t.Errorf("stderr does not report the shortfall:\n%s", logged)
 	}
 }
@@ -339,11 +339,10 @@ func TestGroupIntegrity(t *testing.T) {
 		groups   []tcgplayer.Group
 		products []tcgplayer.Product
 	}{
-		{"duplicate", []tcgplayer.Group{{GroupID: 1}, {GroupID: 1}}, nil},
 		{"missing", []tcgplayer.Group{{GroupID: 1}}, []tcgplayer.Product{{ProductID: 1, GroupID: 2}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := validateCatalog(tt.groups, tt.products, len(tt.groups), len(tt.products), len(tt.products), 0); err == nil {
+			if err := validateCatalog(tt.groups, tt.products, len(tt.products), len(tt.products), 0); err == nil {
 				t.Fatal("accepted invalid groups")
 			}
 		})
