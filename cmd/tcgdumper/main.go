@@ -6,8 +6,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"sort"
@@ -17,24 +19,35 @@ import (
 	"github.com/mtgban/go-tcgplayer"
 )
 
-func run() int {
-	categoryOpt := flag.Int("category", 0, "category id to dump")
-	tcgPublicKeyOpt := flag.String("pub", "", "TCGplayer public key")
-	tcgPrivateKeyOpt := flag.String("pri", "", "TCGplayer private key")
-	threadOpt := flag.Int("thread", 8, "How many threads to spawn")
+// run dumps the category its args name to stdout, logging to stderr, and
+// returns the exit code
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("tcgdumper", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	categoryOpt := flags.Int("category", 0, "category id to dump")
+	tcgPublicKeyOpt := flags.String("pub", "", "TCGplayer public key")
+	tcgPrivateKeyOpt := flags.String("pri", "", "TCGplayer private key")
+	threadOpt := flags.Int("thread", 8, "How many threads to spawn")
 	var prettyOpt bool
-	flag.BoolVar(&prettyOpt, "pretty", false, "indent the JSON output")
-	flag.BoolVar(&prettyOpt, "p", false, "indent the JSON output (shorthand)")
-	nightlyOpt := flag.Bool("nightly", false, "print the categories dumped nightly, as the workflow matrix, and exit")
-	previousOpt := flag.String("previous", "", "an earlier dump of the category, to refuse a dump that lost more than -max-shrink of its products or groups")
-	maxShrinkOpt := flag.Float64("max-shrink", 0.01, "the fraction of the previous dump's products, and of its groups, allowed to be missing")
-	auditOpt := flag.Bool("audit", false, "check every category's product types against the live catalog instead of dumping one")
-	summaryOpt := flag.String("summary", "", "a file to append a markdown report to: the dump's counts, or with -audit its findings")
-	flag.Parse()
+	flags.BoolVar(&prettyOpt, "pretty", false, "indent the JSON output")
+	flags.BoolVar(&prettyOpt, "p", false, "indent the JSON output (shorthand)")
+	nightlyOpt := flags.Bool("nightly", false, "print the categories dumped nightly, as the workflow matrix, and exit")
+	previousOpt := flags.String("previous", "", "an earlier dump of the category, to refuse a dump that lost more than -max-shrink of its products or groups")
+	maxShrinkOpt := flags.Float64("max-shrink", 0.01, "the fraction of the previous dump's products, and of its groups, allowed to be missing")
+	auditOpt := flags.Bool("audit", false, "check every category's product types against the live catalog instead of dumping one")
+	summaryOpt := flags.String("summary", "", "a file to append a markdown report to: the dump's counts, or with -audit its findings")
+	if err := flags.Parse(args); err != nil {
+		// -h has printed the usage it asked for
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	ctx := context.Background()
 
 	if *nightlyOpt {
-		if err := json.NewEncoder(os.Stdout).Encode(nightly); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+		if err := json.NewEncoder(stdout).Encode(nightly); err != nil {
+			fmt.Fprintln(stderr, err)
 			return 1
 		}
 		return 0
@@ -49,25 +62,25 @@ func run() int {
 	}
 
 	if *threadOpt < 1 {
-		fmt.Fprintln(os.Stderr, "thread must be positive")
+		fmt.Fprintln(stderr, "thread must be positive")
 		return 1
 	}
 
 	// Each retried failure goes to the log, so a slow night shows whether the
 	// API was throttling it
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
 
 	if *auditOpt {
 		tcgClient, err := tcgplayer.NewClient(pubKey, priKey, tcgplayer.WithLogger(logger))
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(stderr, err)
 			return 1
 		}
-		return audit(context.Background(), tcgClient, os.Stderr, *summaryOpt)
+		return audit(ctx, tcgClient, stderr, *summaryOpt)
 	}
 
 	if *categoryOpt == 0 {
-		fmt.Fprintln(os.Stderr, "Missing category id")
+		fmt.Fprintln(stderr, "Missing category id")
 		return 1
 	}
 
@@ -76,65 +89,65 @@ func run() int {
 		var err error
 		previousGroups, previousProducts, err = readPrevious(*previousOpt)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(stderr, err)
 			return 1
 		}
 	}
 
 	tcgClient, err := tcgplayer.NewClient(pubKey, priKey, tcgplayer.WithLogger(logger))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
 
-	categories, err := tcgClient.GetCategoriesDetails(context.Background(), []int{*categoryOpt})
+	categories, err := tcgClient.GetCategoriesDetails(ctx, []int{*categoryOpt})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	if len(categories) == 0 {
-		fmt.Fprintln(os.Stderr, "No category found with id", *categoryOpt)
+		fmt.Fprintln(stderr, "No category found with id", *categoryOpt)
 		return 1
 	}
-	fmt.Fprintln(os.Stderr, "Retrieved category details")
+	fmt.Fprintln(stderr, "Retrieved category details")
 
-	conditions, err := tcgClient.ListCategoryConditions(context.Background(), *categoryOpt)
+	conditions, err := tcgClient.ListCategoryConditions(ctx, *categoryOpt)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	languages, err := tcgClient.ListCategoryLanguages(context.Background(), *categoryOpt)
+	languages, err := tcgClient.ListCategoryLanguages(ctx, *categoryOpt)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	printings, err := tcgClient.ListCategoryPrintings(context.Background(), *categoryOpt)
+	printings, err := tcgClient.ListCategoryPrintings(ctx, *categoryOpt)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	rarities, err := tcgClient.ListCategoryRarities(context.Background(), *categoryOpt)
+	rarities, err := tcgClient.ListCategoryRarities(ctx, *categoryOpt)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintln(os.Stderr, "Retrieved sku metadata")
+	fmt.Fprintln(stderr, "Retrieved sku metadata")
 
-	totalgroups, err := tcgClient.TotalGroups(context.Background(), *categoryOpt)
+	totalgroups, err := tcgClient.TotalGroups(ctx, *categoryOpt)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	var groups []tcgplayer.Group
 	for i := 0; i < totalgroups; i += tcgplayer.MaxItemsInResponse {
-		out, err := tcgClient.ListAllCategoryGroups(context.Background(), *categoryOpt, i)
+		out, err := tcgClient.ListAllCategoryGroups(ctx, *categoryOpt, i)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(stderr, err)
 			return 1
 		}
 		groups = append(groups, out...)
 	}
-	fmt.Fprintln(os.Stderr, "Found", len(groups), "groups")
+	fmt.Fprintln(stderr, "Found", len(groups), "groups")
 
 	// The API never reports which product type a product is filed under,
 	// so the type must be established at fetch time: page each type
@@ -148,39 +161,39 @@ func run() int {
 	var jobs []page
 	totalProducts := 0
 	for _, productType := range tcgplayer.ProductTypes(*categoryOpt) {
-		total, err := tcgClient.TotalProducts(context.Background(), *categoryOpt, []string{productType})
+		total, err := tcgClient.TotalProducts(ctx, *categoryOpt, []string{productType})
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(stderr, err)
 			return 1
 		}
 		if total == 0 {
 			continue
 		}
-		fmt.Fprintln(os.Stderr, "Found", total, productType, "products")
+		fmt.Fprintln(stderr, "Found", total, productType, "products")
 		totalProducts += total
 		for i := 0; i < total; i += tcgplayer.MaxItemsInResponse {
 			jobs = append(jobs, page{productType, i, min(tcgplayer.MaxItemsInResponse, total-i)})
 		}
 	}
-	fmt.Fprintln(os.Stderr, "Found", totalProducts, "products")
+	fmt.Fprintln(stderr, "Found", totalProducts, "products")
 
 	// The per-type totals have to account for the whole category. Counting
 	// with no filter at all is the only way to see a product whose type is
 	// missing from tcgplayer.ProductTypes: counting the union of that same list
 	// cannot report what the list does not name.
-	categoryTotal, err := tcgClient.TotalProducts(context.Background(), *categoryOpt, nil)
+	categoryTotal, err := tcgClient.TotalProducts(ctx, *categoryOpt, nil)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	if categoryTotal > totalProducts {
-		fmt.Fprintf(os.Stderr, "the category holds %d products but its known types account for only %d, "+
+		fmt.Fprintf(stderr, "the category holds %d products but its known types account for only %d, "+
 			"so some product type is missing from tcgplayer.ProductTypes(%d) and its products would go undumped\n",
 			categoryTotal, totalProducts, *categoryOpt)
 		return 1
 	}
 	if categoryTotal < totalProducts {
-		fmt.Fprintf(os.Stderr, "warning: per-type totals sum to %d but the category holds %d, "+
+		fmt.Fprintf(stderr, "warning: per-type totals sum to %d but the category holds %d, "+
 			"so some products carry more than one type and appear once per type\n",
 			totalProducts, categoryTotal)
 	}
@@ -195,16 +208,16 @@ func run() int {
 	for i := 0; i < *threadOpt; i++ {
 		wg.Go(func() {
 			for job := range pages {
-				products, err := tcgClient.ListAllProducts(context.Background(), *categoryOpt, []string{job.productType}, true, job.offset)
+				products, err := tcgClient.ListAllProducts(ctx, *categoryOpt, []string{job.productType}, true, job.offset)
 				if err != nil {
-					fmt.Fprintln(os.Stderr, job.productType, "page at offset", job.offset, "failed:", err)
+					fmt.Fprintln(stderr, job.productType, "page at offset", job.offset, "failed:", err)
 					failedPages.Add(1)
 				} else if len(products) != job.expected {
-					fmt.Fprintf(os.Stderr, "%s page at offset %d: expected %d products but collected %d\n", job.productType, job.offset, job.expected, len(products))
+					fmt.Fprintf(stderr, "%s page at offset %d: expected %d products but collected %d\n", job.productType, job.offset, job.expected, len(products))
 					failedPages.Add(1)
 				}
 				if done := donePages.Add(1); done%50 == 0 || done == int64(totalPages) {
-					fmt.Fprintln(os.Stderr, "Fetched", done, "of", totalPages, "pages")
+					fmt.Fprintln(stderr, "Fetched", done, "of", totalPages, "pages")
 				}
 				for _, product := range products {
 					product.ProductType = job.productType
@@ -243,7 +256,7 @@ func run() int {
 	output.Groups = groups
 
 	if err := validateCatalog(groups, products, totalgroups, totalProducts, categoryTotal, failedPages.Load()); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
 
@@ -254,30 +267,30 @@ func run() int {
 	productChange := compare(previousProducts, productIDs(products))
 	if *summaryOpt != "" {
 		if err := writeSummary(*summaryOpt, categories[0].Name, groupChange, productChange, *previousOpt != ""); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(stderr, err)
 			return 1
 		}
 	}
 	if *previousOpt != "" {
-		fmt.Fprintf(os.Stderr, "Against the previous dump: groups +%d -%d, products +%d -%d\n",
+		fmt.Fprintf(stderr, "Against the previous dump: groups +%d -%d, products +%d -%d\n",
 			groupChange.added, groupChange.removed, productChange.added, productChange.removed)
 		for _, err := range []error{groupChange.check("groups", *maxShrinkOpt), productChange.check("products", *maxShrinkOpt)} {
 			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				fmt.Fprintln(stderr, err)
 				return 1
 			}
 		}
 	}
 
-	enc := json.NewEncoder(os.Stdout)
+	enc := json.NewEncoder(stdout)
 	if prettyOpt {
 		enc.SetIndent("", "  ")
 	}
 	if err := enc.Encode(output); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintln(os.Stderr, "Dumped", len(products), "products and", len(groups), "groups")
+	fmt.Fprintln(stderr, "Dumped", len(products), "products and", len(groups), "groups")
 
 	return 0
 }
@@ -326,5 +339,5 @@ func validateCatalog(groups []tcgplayer.Group, products []tcgplayer.Product, tot
 }
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
