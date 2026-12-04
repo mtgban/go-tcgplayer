@@ -1544,3 +1544,16 @@ func TestTransientFailuresAreLogged(t *testing.T) {
 		t.Errorf("logged:\n%s\nwant one line for the token's 502, then one for the call's 503", logged.String())
 	}
 }
+
+// The audit walks Categories for every id the package knows and probes past
+// the last for ones it does not, so a gap or a stray id would hide one.
+func TestCategoriesIsEveryID(t *testing.T) {
+	got := Categories()
+	want := make([]int, categoryCount-1)
+	for i := range want {
+		want[i] = i + 1
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Categories() = %v, want %v", got, want)
+	}
+}
