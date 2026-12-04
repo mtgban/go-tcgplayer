@@ -135,25 +135,34 @@ jobs:
         run: |
           b2 file upload mtgban-datastore tcgplayer-catalog.json.xz ${{ matrix.name }}/tcgplayer-catalog.json.xz
 
-  # datastore-gen builds from these files, so a full night starts its publish
-  # rather than leaving the two to separate crons GitHub can start hours late
-  # in either order. It runs even when a category failed: that category keeps
-  # its previous file, which is what datastore-gen would have built on anyway.
-  # A single-category dump starts nothing, since datastore-gen may not build
-  # that game.
-  publish:
+  # datastore-gen builds from these files and from the sealed ids
+  # non-mtg-sealed's sync writes, so a full night starts sync, and sync's end
+  # starts datastore-gen's publish, rather than leaving them to crons GitHub
+  # can start hours late in any order. It runs even when a category failed:
+  # that category keeps its previous file, which datastore-gen would have
+  # built on anyway. A single-category dump starts nothing, since
+  # datastore-gen may not build that game.
+  start-sync:
     needs: [select, dump]
     if: ${{ !cancelled() && needs.select.result == 'success' && (inputs.category || 'all') == 'all' }}
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Start datastore-gen's publish
+      - name: Start non-mtg-sealed's sync
         env:
-          # A fine-grained token with Actions read and write on datastore-gen
-          GH_TOKEN: ${{ secrets.DATASTORE_GEN_DISPATCH_TOKEN }}
+          # Fine-grained tokens with Actions read and write on non-mtg-sealed
+          # and on datastore-gen
+          SYNC_TOKEN: ${{ secrets.NON_MTG_SEALED_DISPATCH_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.DATASTORE_GEN_DISPATCH_TOKEN }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::DATASTORE_GEN_DISPATCH_TOKEN is not set, so datastore-gen publishes on its own schedule"
+          if [ -n "$SYNC_TOKEN" ]; then
+            GH_TOKEN=$SYNC_TOKEN gh workflow run sync.yml --repo mtgban/non-mtg-sealed --ref master
             exit 0
           fi
-          gh workflow run publish.yml --repo mtgban/datastore-gen --ref master
+          # Without sync, publish still runs, on yesterday's sealed ids
+          echo "::warning::NON_MTG_SEALED_DISPATCH_TOKEN is not set, so datastore-gen's publish is started directly"
+          if [ -z "$PUBLISH_TOKEN" ]; then
+            echo "::error::DATASTORE_GEN_DISPATCH_TOKEN is not set either, so nothing was started"
+            exit 1
+          fi
+          GH_TOKEN=$PUBLISH_TOKEN gh workflow run publish.yml --repo mtgban/datastore-gen --ref master
