@@ -143,7 +143,8 @@ One slot (21, "My Little Pony") is blank: the platform lists it but serves
 no groups under it.
 
 `categoryCount` is unexported and exists so a test can walk every category
-without a list that goes stale as categories are added.
+without a list that goes stale as categories are added. `Categories()`
+returns every id up to the last constant, 21 included.
 
 ### 4.1 The alignment invariant
 

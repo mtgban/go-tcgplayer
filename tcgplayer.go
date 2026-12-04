@@ -147,6 +147,17 @@ const (
 	categoryCount
 )
 
+// Categories returns every category id up to the last one the package
+// names, in order. That includes 21, which the platform lists without
+// serving anything under it and which has no constant.
+func Categories() []int {
+	out := make([]int, 0, categoryCount-1)
+	for id := 1; id < categoryCount; id++ {
+		out = append(out, id)
+	}
+	return out
+}
+
 // allProductTypes lists every product type name the platform uses. No
 // category files products under all of them; ProductTypes reports the ones
 // a given category actually uses.
