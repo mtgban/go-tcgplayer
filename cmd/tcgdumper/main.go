@@ -133,19 +133,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stderr, "Retrieved sku metadata")
 
-	totalgroups, err := tcgClient.TotalGroups(ctx, *categoryOpt)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
 	var groups []tcgplayer.Group
-	for i := 0; i < totalgroups; i += tcgplayer.MaxItemsInResponse {
-		out, err := tcgClient.ListAllCategoryGroups(ctx, *categoryOpt, i)
+	for group, err := range tcgClient.Groups(ctx, *categoryOpt) {
 		if err != nil {
-			fmt.Fprintln(stderr, err)
+			fmt.Fprintln(stderr, "groups:", err)
 			return 1
 		}
-		groups = append(groups, out...)
+		groups = append(groups, group)
 	}
 	fmt.Fprintln(stderr, "Found", len(groups), "groups")
 
@@ -255,7 +249,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	output.Products = products
 	output.Groups = groups
 
-	if err := validateCatalog(groups, products, totalgroups, totalProducts, categoryTotal, failedPages.Load()); err != nil {
+	if err := validateCatalog(groups, products, totalProducts, categoryTotal, failedPages.Load()); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -298,21 +292,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 // validateCatalog checks identities as well as counts before any JSON is written.
 // Counts are a snapshot, so a catalog changing during pagination can still
 // require a retry; they cannot establish an atomic view of the remote catalog.
-func validateCatalog(groups []tcgplayer.Group, products []tcgplayer.Product, totalGroups, totalProducts, categoryTotal int, failedPages int64) error {
+// The groups come from tcgplayer.Groups, which has already checked their count
+// and that none repeats.
+func validateCatalog(groups []tcgplayer.Group, products []tcgplayer.Product, totalProducts, categoryTotal int, failedPages int64) error {
 	if failedPages != 0 {
 		return fmt.Errorf("%d pages failed to download", failedPages)
-	}
-	if len(groups) != totalGroups {
-		return fmt.Errorf("expected %d groups but collected %d", totalGroups, len(groups))
 	}
 	if len(products) != totalProducts {
 		return fmt.Errorf("expected %d products but collected %d", totalProducts, len(products))
 	}
 	groupIDs := make(map[int]bool, len(groups))
 	for _, group := range groups {
-		if groupIDs[group.GroupID] {
-			return fmt.Errorf("duplicate group %d", group.GroupID)
-		}
 		groupIDs[group.GroupID] = true
 	}
 	productIDs := make(map[int]bool, len(products))
