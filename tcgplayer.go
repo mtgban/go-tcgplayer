@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -331,17 +332,42 @@ type Client struct {
 	client *retryablehttp.Client
 }
 
+// Option configures a Client as NewClient builds it
+type Option func(*options)
+
+type options struct {
+	logger *slog.Logger
+}
+
+// WithLogger has the Client report each transient failure to logger, at Warn,
+// before it retries. Without it the retries are silent, and a run slowed by
+// throttling looks the same as one slowed by nothing.
+func WithLogger(logger *slog.Logger) Option {
+	return func(o *options) { o.logger = logger }
+}
+
 // NewClient returns a Client authenticating with the given key pair. Both
 // keys are required. No request is made here: the first token is acquired
 // by the first call that needs one.
-func NewClient(publicKey, privateKey string) (*Client, error) {
+func NewClient(publicKey, privateKey string, opts ...Option) (*Client, error) {
 	if publicKey == "" || privateKey == "" {
 		return nil, errors.New("missing public or private key")
+	}
+	var o options
+	for _, opt := range opts {
+		opt(&o)
 	}
 
 	tokenClient := retryablehttp.NewClient()
 	tokenClient.Logger = nil
 	tokenClient.HTTPClient.Timeout = time.Minute
+	tokenClient.CheckRetry = func(ctx context.Context, resp *http.Response, err error) (bool, error) {
+		retry, rerr := retryablehttp.DefaultRetryPolicy(ctx, resp, err)
+		if retry {
+			o.logTransient(resp, err)
+		}
+		return retry, rerr
+	}
 
 	tcg := Client{}
 	tcg.client = retryablehttp.NewClient()
@@ -357,7 +383,11 @@ func NewClient(publicKey, privateKey string) (*Client, error) {
 		if errors.As(err, &terr) {
 			return false, err
 		}
-		return retryablehttp.DefaultRetryPolicy(ctx, resp, err)
+		retry, rerr := retryablehttp.DefaultRetryPolicy(ctx, resp, err)
+		if retry {
+			o.logTransient(resp, err)
+		}
+		return retry, rerr
 	}
 	tcg.client.HTTPClient.Transport = &authTransport{
 		parent:      tcg.client.HTTPClient.Transport,
@@ -369,6 +399,20 @@ func NewClient(publicKey, privateKey string) (*Client, error) {
 		limiter: rate.NewLimiter(80, 20),
 	}
 	return &tcg, nil
+}
+
+// logTransient reports a failure the retry policy reads as transient. The
+// client retries it unless the attempts are spent, when the caller gets the
+// error instead.
+func (o *options) logTransient(resp *http.Response, err error) {
+	if o.logger == nil {
+		return
+	}
+	if resp != nil {
+		o.logger.Warn("tcgplayer: transient failure", "status", resp.StatusCode, "url", resp.Request.URL.String())
+		return
+	}
+	o.logger.Warn("tcgplayer: transient failure", "error", err)
 }
 
 type authTransport struct {

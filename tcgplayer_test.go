@@ -1,12 +1,14 @@
 package tcgplayer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"iter"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -17,12 +19,14 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/hashicorp/go-retryablehttp"
 )
 
 // newTestClient points all endpoint URLs at the given handler and returns a
 // client wired to it. Tests using it cannot run in parallel since the
 // endpoint URLs are package-level variables.
-func newTestClient(t *testing.T, handler http.Handler) *Client {
+func newTestClient(t *testing.T, handler http.Handler, opts ...Option) *Client {
 	t.Helper()
 
 	srv := httptest.NewServer(handler)
@@ -51,7 +55,7 @@ func newTestClient(t *testing.T, handler http.Handler) *Client {
 	PricingProductURL = srv.URL + "/pricing/product"
 	PricingSKUURL = srv.URL + "/pricing/sku"
 
-	tcg, err := NewClient("test-public", "test-private")
+	tcg, err := NewClient("test-public", "test-private", opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1500,4 +1504,43 @@ func productEqual(a, b Product) bool {
 		a.ProductType == b.ProductType &&
 		slices.Equal(a.Skus, b.Skus) &&
 		slices.Equal(a.ExtendedData, b.ExtendedData)
+}
+
+// A retried failure leaves nothing behind once the retry succeeds, so the
+// logger is the only place a run slowed by throttling can say so: one line
+// per transient failure, for the token and for the call alike.
+func TestTransientFailuresAreLogged(t *testing.T) {
+	var tokenFailures, callFailures atomic.Int64
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		if tokenFailures.Add(1) == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		writeToken(w, 86400)
+	})
+	mux.HandleFunc("/catalog/groups", func(w http.ResponseWriter, r *http.Request) {
+		if callFailures.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		writeEnvelope(w, 0, `[]`)
+	})
+
+	var logged bytes.Buffer
+	tcg := newTestClient(t, mux, WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
+	tokenClient := tcg.client.HTTPClient.Transport.(*authTransport).tokenClient
+	for _, c := range []*retryablehttp.Client{tcg.client, tokenClient} {
+		c.RetryMax = 1
+		c.RetryWaitMin = time.Millisecond
+		c.RetryWaitMax = time.Millisecond
+	}
+
+	if _, err := tcg.Get(context.Background(), CatalogGroupsURL); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(logged.String()), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "status=502") || !strings.Contains(lines[1], "status=503") {
+		t.Errorf("logged:\n%s\nwant one line for the token's 502, then one for the call's 503", logged.String())
+	}
 }

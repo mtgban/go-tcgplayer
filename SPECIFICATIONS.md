@@ -30,8 +30,9 @@ no way to ask for it.
 
 ### 2.1 The token
 
-`NewClient(publicKey, privateKey)` validates that both keys are non-empty
-and makes **no request**. The first call that needs a token acquires one
+`NewClient(publicKey, privateKey, opts...)` validates that both keys are
+non-empty and makes **no request**. The one option is `WithLogger`
+(§2.3). The first call that needs a token acquires one
 from `TokenURL` with `grant_type=client_credentials`.
 
 The response is the documented shape:
@@ -79,7 +80,7 @@ like any other call.
 | Concern | Behaviour |
 | --- | --- |
 | Per-attempt timeout | 1 minute for the token client, 2 minutes for the API client |
-| Transient failures | `retryablehttp`'s default policy |
+| Transient failures | `retryablehttp`'s default policy; each one is reported at Warn to the logger given with `WithLogger`, and silent without one |
 | Token failures | wrapped in `tokenError`; the API client's `CheckRetry` refuses to retry them, so bad credentials fail in one fetch rather than five |
 | A token the server rejects (401) | replaced and the request sent once more (§2.2); a second 401 is an `*APIError` |
 | Non-2xx with an error envelope | `*APIError{StatusCode, Messages}` |
