@@ -144,7 +144,8 @@ no groups under it.
 
 `categoryCount` is unexported and exists so a test can walk every category
 without a list that goes stale as categories are added. `Categories()`
-returns every id up to the last constant, 21 included.
+returns every id up to the last constant, 21 included, which is how the audit
+(§7.3) knows where the package's list ends.
 
 ### 4.1 The alignment invariant
 
@@ -315,7 +316,8 @@ names its skus carry, ordered as the dump lists the category's printings.
 | `-nightly` | print the categories dumped nightly as the workflow matrix (`name`, `category`) and exit; needs no keys |
 | `-previous` | an earlier dump of the category, for the shrink check (§8) |
 | `-max-shrink` | the fraction of the previous dump's products, and of its groups, allowed to be missing; default 0.01 |
-| `-summary` | a file to append a markdown table of the dump's counts to, and against `-previous` what was added and removed |
+| `-audit` | instead of dumping, check every category against the live catalog (§7.3); `-category` is not needed |
+| `-summary` | a file to append a markdown report to: the dump's counts and, against `-previous`, what was added and removed; or with `-audit`, its findings |
 
 ### 7.2 What a dump run does
 
@@ -330,6 +332,14 @@ names its skus carry, ordered as the dump lists the category's printings.
 7. Sort by product id and check everything collected (§8); only then
    encode.
 
+### 7.3 The audit
+
+`tcgdumper -audit` checks the package's tables against the live catalog,
+which the nightly dumps do only for their own categories. It fails when the
+platform lists more categories than `Categories()` returns, naming the new
+ones where it can, and when a category's `ProductTypes` entry accounts for
+fewer products than its unfiltered count. A category the table leaves out is
+reported with its count and does not fail.
 ---
 
 ## 8. Invariants the dump enforces

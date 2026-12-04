@@ -148,6 +148,7 @@ type names a category uses.
 ```sh
 go build ./cmd/tcgdumper
 ./tcgdumper -category 2 > yugioh.json      # exits non-zero if short
+./tcgdumper -audit                         # every table entry against the catalog
 ```
 
 **Never measure on a stale catalog.** The catalog changes nightly, and a
