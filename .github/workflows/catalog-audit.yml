@@ -1,0 +1,39 @@
+name: Catalog audit
+
+# The nightly dumps check their own categories; this checks the rest of the
+# package's tables against the live catalog: no category without a constant,
+# and every product type table entry accounting for its category's whole
+# count. It runs on a pull request that changes the tables, so an entry is
+# measured before it merges, and weekly, since the catalog moves on its own.
+on:
+  schedule:
+    # Mondays 06:41 UTC, an odd minute away from the dump
+    - cron: '41 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tcgplayer.go
+      - cmd/tcgdumper/audit.go
+      - .github/workflows/catalog-audit.yml
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    # Fork and Dependabot pull requests get no secrets
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Audit the catalog tables
+        env:
+          TCGPLAYER_PUBLIC_KEY: ${{ secrets.TCGPLAYER_PUBLIC_KEY }}
+          TCGPLAYER_PRIVATE_KEY: ${{ secrets.TCGPLAYER_PRIVATE_KEY }}
+        run: go run ./cmd/tcgdumper -audit -summary "$GITHUB_STEP_SUMMARY"

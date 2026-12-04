@@ -339,7 +339,9 @@ which the nightly dumps do only for their own categories. It fails when the
 platform lists more categories than `Categories()` returns, naming the new
 ones where it can, and when a category's `ProductTypes` entry accounts for
 fewer products than its unfiltered count. A category the table leaves out is
-reported with its count and does not fail.
+reported with its count and does not fail. `catalog-audit.yml` runs it
+weekly and on every pull request that changes `tcgplayer.go`.
+
 ---
 
 ## 8. Invariants the dump enforces
