@@ -3,8 +3,8 @@ run-name: Catalog dump (${{ inputs.category || 'all' }})
 
 on:
   schedule:
-    # Midnight EST (05:00 UTC); runs at 01:00 EDT while DST is in effect
-    - cron: '0 5 * * *'
+    # 00:17 EST (05:17 UTC), off the busy top of the hour; 01:17 EDT in DST
+    - cron: '17 5 * * *'
   workflow_dispatch:
     inputs:
       category:
