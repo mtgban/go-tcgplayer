@@ -61,6 +61,8 @@ func main() {
 3. sets `Authorization: Bearer <token>` on each request,
 4. on a 401, replaces the token and sends the request once more, since the server can stop accepting a token before it expires, as after a key rotation. A second 401 is the answer.
 
+Pass `tcgplayer.WithLogger(logger)` to have every transient failure the client retries reported to an `*slog.Logger` at Warn; without it the retries are silent.
+
 Tokens are fetched from TCGplayer's `/token` endpoint using `grant_type=client_credentials`. Concurrent callers share one fetch, so bursts don't stampede the token endpoint, and a caller that gives up does not fail the fetch the others are waiting on.
 
 ---
