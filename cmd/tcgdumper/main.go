@@ -28,7 +28,8 @@ func run() int {
 	nightlyOpt := flag.Bool("nightly", false, "print the categories dumped nightly, as the workflow matrix, and exit")
 	previousOpt := flag.String("previous", "", "an earlier dump of the category, to refuse a dump that lost more than -max-shrink of its products or groups")
 	maxShrinkOpt := flag.Float64("max-shrink", 0.01, "the fraction of the previous dump's products, and of its groups, allowed to be missing")
-	summaryOpt := flag.String("summary", "", "a file to append a markdown table of the dump's counts to")
+	auditOpt := flag.Bool("audit", false, "check every category's product types against the live catalog instead of dumping one")
+	summaryOpt := flag.String("summary", "", "a file to append a markdown report to: the dump's counts, or with -audit its findings")
 	flag.Parse()
 
 	if *nightlyOpt {
@@ -52,6 +53,19 @@ func run() int {
 		return 1
 	}
 
+	// Each retried failure goes to the log, so a slow night shows whether the
+	// API was throttling it
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+	if *auditOpt {
+		tcgClient, err := tcgplayer.NewClient(pubKey, priKey, tcgplayer.WithLogger(logger))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return audit(context.Background(), tcgClient, os.Stderr, *summaryOpt)
+	}
+
 	if *categoryOpt == 0 {
 		fmt.Fprintln(os.Stderr, "Missing category id")
 		return 1
@@ -67,9 +81,6 @@ func run() int {
 		}
 	}
 
-	// Each retried failure goes to the log, so a slow night shows whether the
-	// API was throttling it
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	tcgClient, err := tcgplayer.NewClient(pubKey, priKey, tcgplayer.WithLogger(logger))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
