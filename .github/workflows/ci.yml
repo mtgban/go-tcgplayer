@@ -30,10 +30,9 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # Two passes, so external test packages are not linted without types.
       - name: Lint
-        run: |
-          go run github.com/mgechev/revive@v1.17.1 \
-            -set_exit_status -config .revive.toml ./...
+        run: scripts/lint.sh github.com/mgechev/revive@v1.17.1
 
       # revive reads the syntax tree; staticcheck follows the values
       # through it, so the two catch different things. Pinned, since a new
