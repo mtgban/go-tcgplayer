@@ -120,6 +120,10 @@ A token failure is wrapped in `tokenError`, and the outer client's
 token fetches and fifteen seconds of backoff before the caller hears about
 it, because the outer client reads the failure as a generic transport error.
 
+Both clients report each failure they retry to the `WithLogger` logger, at
+Warn, which `tcgdumper` sends to stderr: a retried failure leaves no other
+trace once the retry succeeds.
+
 Both clients carry a per-attempt timeout (one minute for tokens, two for
 everything else). They exist because a throttling server can leave a
 connection open and silent, and before the timeouts a dump could hang

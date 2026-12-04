@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"sort"
 	"sync"
@@ -66,7 +67,10 @@ func run() int {
 		}
 	}
 
-	tcgClient, err := tcgplayer.NewClient(pubKey, priKey)
+	// Each retried failure goes to the log, so a slow night shows whether the
+	// API was throttling it
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	tcgClient, err := tcgplayer.NewClient(pubKey, priKey, tcgplayer.WithLogger(logger))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
