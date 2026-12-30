@@ -241,9 +241,12 @@ Each job first downloads that previous file and passes it as `-previous`,
 so a dump missing more than 1% of its products or groups fails; when the
 catalog really did drop them, dispatch the workflow with `allow-shrink`.
 Each job's summary shows the counts and what was added and removed.
-After a full night the `publish` job starts datastore-gen's `publish.yml`
-with the `DATASTORE_GEN_DISPATCH_TOKEN` secret, so its build follows the dump
-rather than racing it on a cron; without the secret the job only warns.
+After a full night the `start-sync` job starts non-mtg-sealed's `sync.yml`
+with the `NON_MTG_SEALED_DISPATCH_TOKEN` secret, and sync's end starts
+datastore-gen's `publish.yml`, so the build follows the dump and the sealed
+ids rather than racing them on a cron. Without that secret the job starts
+`publish.yml` itself with `DATASTORE_GEN_DISPATCH_TOKEN`, and fails only when
+neither is set.
 
 `datastore-gen` builds every game datastore from these files, `go-mtgban`
 prices against the same catalog, and `mtgban-website` reads the dump for
