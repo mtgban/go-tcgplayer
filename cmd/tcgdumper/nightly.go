@@ -22,5 +22,4 @@ var nightly = []nightlyCategory{
 	{"fleshandblood", tcgplayer.CategoryFleshAndBlood},
 	{"pokemon", tcgplayer.CategoryPokemon},
 	{"gundam", tcgplayer.CategoryGundam},
-	{"palworld", tcgplayer.CategoryPalworld},
 }

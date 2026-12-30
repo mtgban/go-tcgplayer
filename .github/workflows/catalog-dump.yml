@@ -21,7 +21,6 @@ on:
           - fleshandblood
           - pokemon
           - gundam
-          - palworld
       allow-shrink:
         description: Write the dump even when it lost more than 1% of the previous one's products or groups
         type: boolean
